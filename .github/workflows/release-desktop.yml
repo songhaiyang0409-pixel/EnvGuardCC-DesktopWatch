@@ -1,0 +1,84 @@
+name: DesktopWatch Windows build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktopwatch-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run Windows guard regression tests
+        run: node --test scripts/check-on-demand.mjs scripts/check-desktop-network-watch.mjs scripts/check-watch-updates.mjs
+      - name: Build the DesktopWatch installer and portable ZIP
+        run: |
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (!(Test-Path -LiteralPath $nsis)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
+          }
+          $official = Join-Path $env:RUNNER_TEMP 'EnvGuardCC-Windows-x64.zip'
+          Invoke-WebRequest 'https://github.com/AACS111/EnvGuardCC/releases/download/v0.3.4/EnvGuardCC-Windows-x64.zip' -OutFile $official
+          ./scripts/package-watch-windows.ps1 -OfficialZip $official -MakeNsis $nsis -OutputDirectory ./dist
+      - name: Verify installation and run the packaged guard self-test
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).desktopWatchVersion
+          $zip = Get-Item -LiteralPath "dist/EnvGuardCC-DesktopWatch-$version-x64.zip"
+          $setup = Get-Item -LiteralPath "dist/EnvGuardCC-DesktopWatch-Setup-$version-x64.exe"
+          $extracted = Join-Path $env:RUNNER_TEMP 'desktopwatch-portable'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $extracted
+          $portable = Join-Path $extracted 'EnvGuardCC-win32-x64'
+          $install = Join-Path $env:RUNNER_TEMP 'desktopwatch-install'
+          $result = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=$install" -WindowStyle Hidden -PassThru -Wait
+          if ($result.ExitCode -ne 0) { throw "Installer exited with $($result.ExitCode)" }
+          $installed = Join-Path $install 'app'
+          $manifest = Get-Content -LiteralPath (Join-Path $portable 'backend/watch-build.json') -Raw | ConvertFrom-Json
+          if ($manifest.version -ne $version) { throw 'Portable manifest version mismatch' }
+          $worker = 'backend/desktop/network-watch/EnvGuardNetworkMonitor.exe'
+          $expected = @{ 'EnvGuardCC.exe' = $manifest.shellSha256; $worker = $manifest.workerSha256 }
+          foreach ($file in $expected.Keys) {
+            foreach ($root in @($installed, $portable)) {
+              $hash = (Get-FileHash -LiteralPath (Join-Path $root $file) -Algorithm SHA256).Hash
+              if ($hash -ne $expected[$file]) { throw "Packaged file mismatch: $file" }
+            }
+          }
+          $report = Join-Path $env:RUNNER_TEMP 'desktopwatch-selftest.json'
+          $test = Start-Process -FilePath (Join-Path $installed $worker) -ArgumentList "--selftest `"$report`"" -WindowStyle Hidden -PassThru -Wait
+          if ($test.ExitCode -ne 0 -or !(Get-Content -Raw -LiteralPath $report | ConvertFrom-Json).ok) { throw 'Installed guard self-test failed' }
+          $sums = foreach ($asset in @($setup, $zip)) {
+            (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $asset.Name
+          }
+          $sums | Set-Content -Encoding ascii -LiteralPath 'dist/SHA256SUMS.txt'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktopwatch-windows-x64
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/EnvGuardCC-DesktopWatch-Setup-*-x64.exe
+            dist/EnvGuardCC-DesktopWatch-*-x64.zip
+            dist/SHA256SUMS.txt
