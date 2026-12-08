@@ -10,6 +10,8 @@
 | Mac，M 系列芯片，macOS 13 或更新 | 从[上游正式发布页](https://github.com/AACS111/EnvGuardCC/releases/tag/v0.3.4)下载 `EnvGuardCC-0.3.4-arm64.dmg` | 原版工作台、网络检测和 TUN 路由核验。此社区版的按需守护和异常弹窗目前只在 Windows 上运行。 |
 | Intel Mac | [上游安装包清单](https://github.com/AACS111/EnvGuardCC/releases/expanded_assets/v0.3.4) | v0.3.4 没有 Intel 或通用安装包。 |
 
+Windows 安装包未做代码签名。可在[本版发布页](https://github.com/songhaiyang0409-pixel/EnvGuardCC-DesktopWatch/releases/tag/v0.3.4-watch.4)核对 SHA-256，也可下载便携 ZIP。
+
 ## Windows 第一次使用
 
 1. 打开自己的代理客户端，确认它支持 TUN 虚拟网卡。保留平时使用的规则模式与节点。启动「EnvGuardCC 桌面守护版」，确认本机服务已连接，按概览里的提示准备 TUN、开启环境防护。
@@ -17,7 +19,7 @@
 3. 需要平时待机、打开 Claude 时才开始保护，就勾选 **按需使用**。下次登录 Windows 后由轻量监听器等待。Claude Desktop 自己的开机启动可在 Windows 启动应用中关闭。
 4. 从开始菜单点 **安全打开 Claude**。此入口等新的出口和 DNS 检查通过才启动桌面端。使用结束点 **设置 → 桌面守护 → 结束使用并恢复网络**。守护撤销自己对 TUN 的临时改动，原本开着的 TUN 可继续供其他软件使用。
 
-打开工作台可以查看状态。按需会话沿用云梯当前的代理模式与节点；其他客户端请先自行启用 TUN。单纯查看网络用“复检”即可。“检修本机网络”会调整持久设置，适用时先阅读确认提示。
+打开工作台可以查看状态。按需会话沿用云梯当前的代理模式与节点；其他客户端请先自行启用 TUN。单纯查看网络用“复检”即可。“检修本机网络”在受支持的云梯配置上会将模式切到全局，并改写 TUN 和 DNS。需要一直使用规则模式时，请用“复检”，不要点这项检修。
 
 ## 检测范围
 
@@ -27,6 +29,7 @@
 
 ## 开发与来源
 
+- [社区版构建说明](docs/community-release.md)提供依赖、构建和验证命令。
 - [上游原版说明](docs/upstream-README.md)说明 EnvGuardCC 的原有功能和平台差异。
 - [Mac 适配交接](docs/macos-handoff.md)列出在另一台 Mac 上安装原版、适配守护和实测的步骤。
 - 上游许可为 MIT，原署名为 `Copyright (c) 2026 yacuo / CheckCC`。再分发须保留版权与许可声明。独立隐私工具及随包第三方组件保留各自声明。[项目许可证](LICENSE) · [隐私工具许可证](privacy-companion/LICENSE)
